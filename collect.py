@@ -17,18 +17,25 @@ def collect():
   if not isinstance(a,list):raise RuntimeError('Unexpected EX response')
   if not a:break
   ids=tuple(str(x.get('serviceAreaCode','')) for x in a)
-  if ids in seen:raise RuntimeError('Repeated page')
+  if ids in seen:
+   print('WARNING: repeated page; pagination may be unsupported');break
   seen.add(ids)
   for x in a:
    k=str(x.get('serviceAreaCode','')).strip()
    if not k:raise RuntimeError('Missing station code')
    rows[k]=dict(id=k,name=x.get('serviceAreaName',''),route=x.get('routeName',''),direction=x.get('direction',''),brand=x.get('oilCompany',''),gas=price(x.get('gasolinePrice')),diesel=price(x.get('diselPrice')),lpg=price(x.get('lpgPrice')))
-  if len(a)<100 or (str(j.get('totalCount','')).isdigit() and len(rows)>=int(j['totalCount'])):break
+  print('EX page',page,'rows',len(a),'unique',len(rows),'total',j.get('totalCount'))
+  if str(j.get('totalCount','')).isdigit() and len(rows)>=int(j['totalCount']):break
  else:raise RuntimeError('Page limit exceeded')
  if not rows or not any(x['gas'] or x['diesel'] for x in rows.values()):raise RuntimeError('No valid prices')
  j=get('https://www.opinet.co.kr/api/avgAllPrice.do',dict(certkey=os.environ['OPINET_API_KEY'],out='json'))
  codes={'B027':'gas','D047':'diesel','K015':'lpg'}
  national={codes[x['PRODCD']]:dict(price=price(x['PRICE']),date=x.get('TRADE_DT')) for x in j['RESULT']['OIL'] if x['PRODCD'] in codes}
+ if not national:
+  try:
+   j=get('https://www.opinet.co.kr/api/avgAllPrice.do',dict(code=os.environ['OPINET_API_KEY'],out='json'))
+   national={codes[str(x['PRODCD']).strip()]:dict(price=price(x['PRICE']),date=x.get('TRADE_DT')) for x in j['RESULT']['OIL'] if str(x.get('PRODCD','')).strip() in codes}
+  except Exception: print('WARNING: alternative Opinet request failed')
  for k in codes.values():
   if not national.get(k,{}).get('price'):
    national[k]=dict(price=None,date=None)
