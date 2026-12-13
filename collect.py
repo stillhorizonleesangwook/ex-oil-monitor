@@ -29,7 +29,11 @@ def collect():
  j=get('https://www.opinet.co.kr/api/avgAllPrice.do',dict(certkey=os.environ['OPINET_API_KEY'],out='json'))
  codes={'B027':'gas','D047':'diesel','K015':'lpg'}
  national={codes[x['PRODCD']]:dict(price=price(x['PRICE']),date=x.get('TRADE_DT')) for x in j['RESULT']['OIL'] if x['PRODCD'] in codes}
- if not all(national.get(k,{}).get('price') for k in codes.values()):raise RuntimeError('Missing national averages')
+ for k in codes.values():
+  if not national.get(k,{}).get('price'):
+   national[k]=dict(price=None,date=None)
+   print('WARNING: missing national average for '+k)
+ print('National product codes:', ','.join(str(x.get('PRODCD','')) for x in j['RESULT']['OIL']))
  now=datetime.datetime.now(ZoneInfo('Asia/Seoul')); day=now.date().isoformat()
  data=dict(date=day,collected=now.isoformat(),target=226,stations=list(rows.values()),national=national)
  (D/(day+'.json')).write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8')
