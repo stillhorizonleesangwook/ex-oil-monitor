@@ -2,7 +2,9 @@ name: Daily fuel collection
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 21 * * *'
+    - cron: '30 20 * * *'
+    - cron: '45 20 * * *'
+    - cron: '5 21 * * *'
 permissions:
   contents: write
 concurrency:
@@ -11,12 +13,30 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python collect.py
+      - name: Collect and validate daily prices
+        run: |
+          set -e
+          day=$(TZ=Asia/Seoul date +%F)
+          if [ "${{ github.event_name }}" = schedule ] && [ -f "docs/data/$day.json" ]; then
+            if python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert len(d["stations"])==226 and all(d["national"].get(k,{}).get("price") and str(d["national"][k].get("date")).replace("-","")==d["date"].replace("-","") for k in ("gas","diesel","lpg"))' "docs/data/$day.json"; then
+              echo "Validated daily data already exists"
+              exit 0
+            fi
+          fi
+          for attempt in 1 2 3; do
+            if python collect.py && python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert len(d["stations"])==226 and all(d["national"].get(k,{}).get("price") and str(d["national"][k].get("date")).replace("-","")==d["date"].replace("-","") for k in ("gas","diesel","lpg"))' "docs/data/$day.json"; then
+              exit 0
+            fi
+            if [ "$attempt" != 3 ]; then sleep 60; fi
+          done
+          echo "::error::Daily fuel collection or validation failed; check API coverage and national price date."
+          exit 1
         env:
           EX_API_KEY: ${{ secrets.EX_API_KEY }}
           OPINET_API_KEY: ${{ secrets.OPINET_API_KEY }}
