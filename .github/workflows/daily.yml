@@ -1,6 +1,9 @@
 name: Daily fuel collection
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['collect.py', 'validate.py', 'test_validate.py', 'roster_baseline.json', '.github/workflows/daily.yml']
   schedule:
     - cron: '30 20 * * *'
     - cron: '45 20 * * *'
@@ -22,15 +25,16 @@ jobs:
       - name: Collect and validate daily prices
         run: |
           set -e
+          python -m unittest -v test_validate
           day=$(TZ=Asia/Seoul date +%F)
           if [ "${{ github.event_name }}" = schedule ] && [ -f "docs/data/$day.json" ]; then
-            if python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert len(d["stations"])==226 and all(d["national"].get(k,{}).get("price") and str(d["national"][k].get("date")).replace("-","")==d["date"].replace("-","") for k in ("gas","diesel","lpg"))' "docs/data/$day.json"; then
+            if python validate.py "docs/data/$day.json" --day "$day"; then
               echo "Validated daily data already exists"
               exit 0
             fi
           fi
           for attempt in 1 2 3; do
-            if python collect.py && python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert len(d["stations"])==226 and all(d["national"].get(k,{}).get("price") and str(d["national"][k].get("date")).replace("-","")==d["date"].replace("-","") for k in ("gas","diesel","lpg"))' "docs/data/$day.json"; then
+            if python collect.py && python validate.py "docs/data/$day.json" --day "$day" --prepare; then
               exit 0
             fi
             if [ "$attempt" != 3 ]; then sleep 60; fi
