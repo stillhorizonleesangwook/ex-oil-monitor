@@ -20,6 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main # shared concurrency group: deploy latest committed data, not stale event SHA
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
