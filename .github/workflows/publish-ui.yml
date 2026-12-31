@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'docs/index.html'
+      - 'docs/monitor.js'
+      - 'docs/data/registry.json'
       - 'docs/icons/**'
       - 'docs/manifest.webmanifest'
       - '.github/workflows/publish-ui.yml'

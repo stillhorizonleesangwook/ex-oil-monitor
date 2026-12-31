@@ -1,5 +1,6 @@
 import os,json,urllib.request,urllib.parse,datetime,pathlib
 from zoneinfo import ZoneInfo
+from station_registry import load_registry, new_registry, parse_opinet, ex_matches
 D=pathlib.Path('docs/data'); D.mkdir(parents=True,exist_ok=True)
 def get(url,params):
  try:
@@ -42,7 +43,17 @@ def collect():
    print('WARNING: missing national average for '+k)
  print('National product codes:', ','.join(str(x.get('PRODCD','')) for x in j['RESULT']['OIL']))
  now=datetime.datetime.now(ZoneInfo('Asia/Seoul')); day=now.date().isoformat()
- data=dict(date=day,collected=now.isoformat(),target=226,stations=list(rows.values()),national=national)
+ registry=load_registry()
+ supplements=[]
+ for master in new_registry(registry,day):
+  if not master.get('opinet_id') or any(ex_matches(r,master) for r in rows.values()):continue
+  try:
+   detail=get('https://www.opinet.co.kr/api/detailById.do',dict(certkey=os.environ['OPINET_API_KEY'],out='json',id=master['opinet_id']))
+   row=parse_opinet(detail,master,day)
+   if row:supplements.append(row)
+   else:print('WARNING: no recent verified Opinet price for '+master['id'])
+  except Exception:print('WARNING: Opinet station lookup unavailable for '+master['id'])
+ data=dict(date=day,collected=now.isoformat(),target=len(registry['stations']),stations=list(rows.values()),national=national,supplements=supplements)
  (D/(day+'.json')).write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8')
  (D/'index.json').write_text(json.dumps(sorted(p.stem for p in D.glob('????-??-??.json'))),encoding='utf-8')
  print('Collected:',len(rows))

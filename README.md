@@ -1,4 +1,10 @@
-# ex-oil-monitor
-고속도로 주유소 일일 유가 종합관리 시스템
+# EX-OIL Monitor v5.0
+고속도로 주유소 종합관리 · [운영 화면](https://stillhorizonleesangwook.github.io/ex-oil-monitor/)
 
-[EX-OIL Monitor](https://stillhorizonleesangwook.github.io/ex-oil-monitor/)
+- 2026-12-31부터 시설 마스터 230개소(기존 226 + 사용자 확인 신규 4), 기존 데이터와 기준명부 유지.
+- 상표별 비교: 기존 ex-OIL 210, 정유사 16, 신규 ex-OIL 1 확인, 나머지 3 미확인. 신규 상표는 확인 후 갱신.
+- 기존 226개 EX API ID 검증 유지. 신규 시설은 공식 ID 확인 또는 유일한 명칭 별칭+노선 일치 시에만 자동 연결. B00299처럼 이름/노선 누락 행은 검증대기. 모호한 매칭은 보류.
+- 오피넷 상세 API(무료)를 이용하여 확인된 ID A0033838만 보완 수집. 상호·ID 일치 및 보고일/전일 가격만 통계에 반영; API 실패·결측은 표시만 하고 기존 수집을 방해하지 않음. 12월 30일 확인가격은 참고용으로만 표시.
+- 관리 마스터는 docs/data/registry.json. 지역본부·최고가격제·MOPS 적용 계약정보 미확인값은 null; 임의 추정 금지. 개별 계약 및 원가 미확보 상태에서 준수·정산값을 산출하지 않음.
+- docs/data/YYYY-MM-DD.json의 기존 stations는 원래 기준 226개, new_stations는 식별된 신규 자료(출처, 실제 API ID/가격일 포함). 과거 2026-12-31 이전 기준은 226으로 조회. 자료 유효성은 python -m unittest -v test_validate test_station_registry로 검증.
+- 기존 자동 수집 시각 및 인증키 유지. 가격은 유효값 단순 산술평균(전국 통계의 산출방식과 차이가 있을 수 있음).

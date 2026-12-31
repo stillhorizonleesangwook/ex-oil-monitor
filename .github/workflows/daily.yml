@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['collect.py', 'validate.py', 'test_validate.py', 'roster_baseline.json', '.github/workflows/daily.yml']
+    paths: ['collect.py', 'validate.py', 'test_validate.py', 'test_station_registry.py', 'station_registry.py', 'roster_baseline.json', 'docs/data/registry.json', '.github/workflows/daily.yml']
   schedule:
     - cron: '30 20 * * *'
     - cron: '45 20 * * *'
@@ -25,7 +25,7 @@ jobs:
       - name: Collect and validate daily prices
         run: |
           set -e
-          python -m unittest -v test_validate
+          python -m unittest -v test_validate test_station_registry
           day=$(TZ=Asia/Seoul date +%F)
           if [ "${{ github.event_name }}" = schedule ] && [ -f "docs/data/$day.json" ]; then
             if python validate.py "docs/data/$day.json" --day "$day"; then
