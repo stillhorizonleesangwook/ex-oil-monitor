@@ -28,6 +28,24 @@ function priceDate(row,k,d){return row.price_dates?.[k]||(row.source==='EX'&&Num
 function status(row,k){return !row.observed?'미수집':!Number.isFinite(row[k])?'가격 결측':'가격 확보'}
 function reportRows(d,rows,k){return ['all','ex','refinery','unconfirmed'].map(g=>{let a=scope(rows,g),s=stats(d,a,k);return [labels[g],a.length,a.filter(x=>x.observed).length,s.count,fmt(s.m),signed(s.diff),fmt(s.above)]})}
 const compareHeaders=['구분','관리','수집','유효','평균(원/L)','전국 대비','전국 초과'];
+// The printed management report always covers the entire roster, independently of screen filters.
+function printRanking(d,rows,k){
+ const yesterday=new Date(Date.parse(d.date)-864e5).toISOString().slice(0,10);
+ const validPrice=v=>Number.isFinite(v)&&v>0&&v<10000;
+ const v=rows.filter(x=>x.observed&&validPrice(x[k])&&(!x.effective||
+   (x.source==='EX'&&x.ex_id)||(x.source==='OPINET'&&x.opinet_id&&[d.date,yesterday].includes(x.price_dates?.[k]))));
+ const national=d.national[k], n=validPrice(national?.price)&&String(national?.date).replaceAll('-','')===d.date.replaceAll('-','')?national.price:null;
+ const tie=(a,b)=>a.id<b.id?-1:a.id>b.id?1:0;
+ const low=v.slice().sort((a,b)=>a[k]-b[k]||tie(a,b));
+ const high=v.slice().sort((a,b)=>b[k]-a[k]||tie(a,b));
+ const above=n===null?null:v.filter(x=>x[k]>n).length;
+ const spread=v.length?high[0][k]-low[0][k]:null;
+ const ratio=above===null||!v.length?'—':(above/v.length*100).toFixed(1)+'%';
+ const cells=x=>x?[x.name,fmt(x[k]),signed(delta(x[k],n))]:['—','—','—'];
+ const pairs=Array.from({length:Math.min(10,v.length)},(_,i)=>[i+1,...cells(low[i]),...cells(high[i])]);
+ return '<div class="report-ranking" data-fuel="'+k+'"><h3>'+fuels[k]+'</h3><p class="rank-summary">전국 '+fmt(n)+' · 유효 '+v.length+'/'+rows.length+'개소 · 최고−최저 '+fmt(spread)+'원/L · 전국 초과 '+fmt(above)+'개소 ('+ratio+')</p><div class="rank-table">'+table(['순위','최저가 시설','가격','전국 대비','최고가 시설','가격','전국 대비'],pairs)+'</div></div>';
+}
+
 function renderChart(d,k){
  let days=Number($('period').value),end=Date.parse(d.date),start=end-(days-1)*864e5;
  let series=all.filter(x=>Date.parse(x.date)>=start&&x.date<=d.date).map(x=>{let r=rowsFor(x);return {date:x.date,all:avg(r,k),ex:avg(scope(r,'ex'),k),refinery:avg(scope(r,'refinery'),k),national:x.national[k]?.price}});
@@ -72,7 +90,7 @@ function render(){
  let cap=rows.filter(x=>x.price_cap!=null).length,mops=rows.filter(x=>x.mops!=null).length;
  $('policy').innerHTML=table(['제도','적용정보 등록','미확정','관리 원칙'],[['유가 최고가격제',cap,rows.length-cap,'개별 계약·기준가격 확인 후 적용'],['MOPS 원가정산',mops,rows.length-mops,'계약 및 공급원가 확보 후 산출']]);
  renderChart(d,k);
- $('printreport').innerHTML='<h1>고속도로 일일 유가 동향</h1><p>보고일 '+esc(d.date)+' | 수집 '+esc(d.collected)+' | 관리 '+rows.length+'개소 / 수집 '+rows.filter(x=>x.observed).length+'개소</p><h2>1. 상표군별 유종 비교 (원/L)</h2>'+Object.keys(fuels).map(f=>'<h3>'+fuels[f]+' · 전국 '+fmt(d.national[f]?.price)+'</h3>'+table(compareHeaders,reportRows(d,rows,f))).join('')+'<h2>2. '+esc(labels[g])+' '+fuels[k]+' 전국 평균 초과 주유소</h2>'+table(['시설','상표','가격','전국 대비'],above.map(x=>[x.name,brandName(x.brand),fmt(x[k]),signed(x[k]-s.n)]))+'<h2>3. 신규 시설 현행화</h2>'+table(['시설','상표','수집','공사 ID','오피넷 ID'],newRows.map(x=>[x.name,brandName(x.brand),status(x,k),x.ex_id||'미확인',x.opinet_id||'미확인']))+'<h2>4. 자료 품질</h2><p>'+esc($('quality').textContent)+'</p>'+table(['미확정 후보','시설명'],pending.map(x=>[x.id,x.name||'미확인']))+'<p>출처: 한국도로공사 OpenAPI, 오피넷. 유효가격 단순 산술평균, 결측 제외. 전국 평균 집계방식과 다를 수 있음. 오피넷 보완가격은 보고일 또는 전일 보고가격만 사용. 참고가격은 통계 제외.</p>';
+ $('printreport').innerHTML='<h1>고속도로 일일 유가 동향</h1><p>보고일 '+esc(d.date)+' | 수집 '+esc(d.collected)+' | 관리 '+rows.length+'개소 / 수집 '+rows.filter(x=>x.observed).length+'개소</p><h2>1. 상표군별 유종 비교 (원/L)</h2>'+Object.keys(fuels).map(f=>'<h3>'+fuels[f]+' · 전국 '+fmt(d.national[f]?.price)+'</h3>'+table(compareHeaders,reportRows(d,rows,f))).join('')+'<h2 class="rank-heading">2. 유종별 최저·최고 판매가격 주유소 현황 (원/L)</h2><p class="rank-note">전체 관리대상 · 유종별 각 10개소(유효가격 기준) · 전국 대비 = 판매가격 − 전국 평균</p>'+printRanking(d,rows,'gas')+'<h2 class="rank-continued">2. 유종별 최저·최고 판매가격 주유소 현황 (계속, 원/L)</h2>'+printRanking(d,rows,'diesel')+printRanking(d,rows,'lpg')+'<p class="rank-note">동일 가격은 시설 ID 오름차순. 초과 비율은 유종별 유효가격 개소수 기준(1자리 반올림). 전국 평균 결측·기준일 불일치 시 격차 및 초과 통계 미표시.</p>'+'<h2>3. 신규 시설 현행화</h2><p class="rank-note">수집상태 기준 유종: '+fuels[k]+'</p>'+table(['시설','상표','수집','공사 ID','오피넷 ID'],newRows.map(x=>[x.name,brandName(x.brand),status(x,k),x.ex_id||'미확인',x.opinet_id||'미확인']))+'<h2>4. 자료 품질</h2><p>'+esc(labels[g])+' · '+fuels[k]+' 기준 / '+esc($('quality').textContent)+'</p>'+table(['미확정 후보','시설명'],pending.map(x=>[x.id,x.name||'미확인']))+'<p>출처: 한국도로공사 OpenAPI, 오피넷. 유효가격 단순 산술평균, 결측 제외. 전국 평균 집계방식과 다를 수 있음. 오피넷 보완가격은 보고일 또는 전일 보고가격만 사용. 참고가격은 통계 제외.</p>';
 }
 $('print').onclick=()=>{if(current)window.print()};
 $('csv').onclick=()=>{if(!current)return;let rows=rowsFor(current);let quote=x=>'"'+String(x??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';let lines=[['관리 ID','공사 ID','오피넷 ID','주유소','노선','방향','상표','운영사','휘발유','경유','LPG','출처','휘발유 기준','경유 기준','LPG 기준','수집상태'],...rows.map(x=>[x.id,x.ex_id,x.opinet_id,x.name,x.route,x.direction,brandName(x.brand),x.operator,x.gas,x.diesel,x.lpg,x.source,priceDate(x,'gas',current),priceDate(x,'diesel',current),priceDate(x,'lpg',current),x.observed?'수집':'미수집'])];let url=URL.createObjectURL(new Blob(['\ufeff'+lines.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv'}));let a=document.createElement('a');a.href=url;a.download='EX-OIL-'+current.date+'.csv';a.click();URL.revokeObjectURL(url)};
